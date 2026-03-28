@@ -71,8 +71,8 @@ class ClickDragGesture(BaseGesture):
         ref_point = hand.palm_center
         now = time.time()
 
-        # Distância polegar-indicador
-        pinch_dist = hand.distance_between(THUMB_TIP, INDEX_TIP)
+        # Distância polegar-indicador normalizada pelo tamanho da mão (scale-invariant)
+        pinch_dist = hand.scaled_distance_between(THUMB_TIP, INDEX_TIP)
         is_pinching = pinch_dist < self._config.pinch_grab_activate
         is_released = pinch_dist > self._config.pinch_grab_deactivate
 

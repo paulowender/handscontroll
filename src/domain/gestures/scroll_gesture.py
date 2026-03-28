@@ -29,53 +29,59 @@ class ScrollGesture(BaseGesture):
 
     def __init__(self, config: GestureConfig):
         self._config = config
-        self._prev_y: Optional[float] = None
+        self._anchor_y: Optional[float] = None
+        self._scroll_accumulator: float = 0.0
 
     def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         if not hand_states or not hand_states[0].is_valid:
-            self._prev_y = None
+            self._anchor_y = None
+            self._scroll_accumulator = 0.0
             return None
 
         hand = hand_states[0]
         ext = hand.fingers_extended
         
         # Ativa quando indicador e médio estiverem estendidos e anelar/mínimo dobrados.
-        # Ignoramos o estado do polegar (ext[0]), pois a detecção dele costuma
-        # falhar (detectar como aberto) quando fechamos a mão lateralmente.
-        # [1]=indicador, [2]=médio, [3]=anelar, [4]=mínimo
         if ext[1] and ext[2] and not ext[3] and not ext[4]:
-            # Posição média vertical dos dois dedos
             avg_y = (hand.landmarks[INDEX_TIP]["y"] + hand.landmarks[MIDDLE_TIP]["y"]) / 2.0
 
-            if self._prev_y is None:
-                self._prev_y = avg_y
-                # Retorna NONE para inicializar, em vez de voltar pro MOUSE_MOVE normal
+            if self._anchor_y is None:
+                self._anchor_y = avg_y
+                self._scroll_accumulator = 0.0
                 return GestureAction(action_type=ActionType.NONE, gesture_name=self.name)
 
-            delta_y = avg_y - self._prev_y
+            offset = avg_y - self._anchor_y
             
-            # Se a mão moveu o suficiente (deadzone anti-jitter)
-            if abs(delta_y) > self._config.scroll_deadzone:
-                # O pynput scroll(dx, dy) recebe dy positivo para rolar para *cima*.
-                # Multiplicamos por uma sensibilidade MAIOR para garantir que funcione em browsers.
-                # Aumentando para 150 para ter uma rolagem mais fluida (antes 80.0).
-                scroll_amount = int(-(delta_y * 150.0))
+            # Deadzone adaptativo ao tamanho da mão (~10% da palma)
+            deadzone = 0.10 * hand.palm_scale
+            
+            if abs(offset) > deadzone:
+                # Remove a deadzone do cálculo para começar do zero de velocidade
+                active_offset = offset - deadzone if offset > 0 else offset + deadzone
                 
-                # Só despachar se tiver arredondado pra um inteiro não-zero
+                # A velocidade é proporcional ao deslocamento ativo. 
+                # (100.0 é um fator empírico de conversão offset->ticks por frame)
+                speed = active_offset * 100.0
+                
+                self._scroll_accumulator += speed
+                scroll_amount = int(self._scroll_accumulator)
+                
                 if scroll_amount != 0:
-                    self._prev_y = avg_y
-                    logger.debug(f"Scroll delta Y={delta_y:.3f} -> amount={scroll_amount}")
+                    self._scroll_accumulator -= scroll_amount
+                    # Mão desce (Y positivo) -> scroll_amount positivo -> rola PARA BAIXO (pynput inverte, então passamos negativo)
+                    logger.debug(f"Joystick Scroll offset={active_offset:.3f} -> amount={-scroll_amount}")
                     return GestureAction(
                         action_type=ActionType.SCROLL,
                         gesture_name=self.name,
-                        scroll_amount=scroll_amount
+                        scroll_amount=-scroll_amount
                     )
             
-            # Continua ativo, e bloqueia outros movimentos absorvendo com NONE
+            # Bloqueia movimento de cursor enquanto os 2 dedos estão levantados
             return GestureAction(action_type=ActionType.NONE, gesture_name=self.name)
             
         else:
-            self._prev_y = None
+            self._anchor_y = None
+            self._scroll_accumulator = 0.0
             
         return None
 

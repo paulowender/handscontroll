@@ -37,7 +37,7 @@ class RightClickGesture(BaseGesture):
             return None
 
         hand = hand_states[0]
-        pinch_dist = hand.distance_between(THUMB_TIP, MIDDLE_TIP)
+        pinch_dist = hand.scaled_distance_between(THUMB_TIP, MIDDLE_TIP)
 
         is_pinching = pinch_dist < self._config.right_click_activate
         is_released = pinch_dist > self._config.right_click_deactivate

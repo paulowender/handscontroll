@@ -61,17 +61,18 @@ class SmootherConfig:
 class GestureConfig:
     """Limiares para detecção de gestos."""
     # --- Pinch Grab (Click / Drag via polegar+indicador) ---
-    # Distância máxima entre polegar e indicador para ativar "grab" (segurar)
-    pinch_grab_activate: float = 0.045
+    # Valores agora são proporcionais à escala da palma (normalizados na classe HandState)
+    # Ex: 0.30 significa que a distância da pinça é 30% do comprimento da palma.
+    pinch_grab_activate: float = 0.30
     # Distância mínima para desativar grab (histerese evita flutuação)
-    pinch_grab_deactivate: float = 0.07
+    pinch_grab_deactivate: float = 0.45
     # Frames mínimos na transição antes de confirmar (anti-flicker)
     pinch_grab_confirm_frames: int = 2
 
     # --- Right Click (Clique Direito) ---
     # Polegar + dedo médio
-    right_click_activate: float = 0.045
-    right_click_deactivate: float = 0.07
+    right_click_activate: float = 0.30
+    right_click_deactivate: float = 0.45
 
     # --- Scroll Gesture (Rolagem com dois dedos) ---
     # Fator de sensibilidade (pixels de scroll por unidade de distância Y)

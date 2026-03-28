@@ -117,7 +117,8 @@ def main():
     check_prerequisites()
 
     # ── Configuração ──
-    config = AppConfig()
+    from src.config_loader import load_config
+    config = load_config()
     engine = create_engine(config)
     overlay = DebugOverlay(config.overlay)
 
@@ -138,74 +139,115 @@ def main():
         logger.error(f"❌ Falha ao inicializar: {e}")
         sys.exit(1)
 
-    logger.info("Sistema pronto! Mostre sua mão para a câmera.")
-    logger.info("Pressione 'Q' ou ESC para sair.")
+    # ── Variáveis de Estado ──
+    is_paused = False
+    running = True
 
-    # ── Loop principal ──
+    def camera_loop():
+        # A janela OpenCV deve ser criada e manipulada na mesma thread
+        nonlocal is_paused, running
+        try:
+            while running:
+                if is_paused:
+                    # Economiza CPU quando pausado
+                    import time
+                    time.sleep(0.1)
+                    continue
+
+                frame = engine._camera.read()
+                if frame is None:
+                    continue
+                frame = cv2.flip(frame, 1)
+
+                hand_states = engine.process_frame(frame)
+
+                # Desenhar overlay de debug
+                if config.show_window:
+                    extra_info = {
+                        "Alpha": f"{engine.smoother.alpha:.2f}",
+                        "Maos": f"{len(hand_states)}",
+                        "Cursor": "CONGELADO" if engine.smoother.is_frozen else "ativo",
+                    }
+                    primary_hand = hand_states[0] if hand_states else None
+                    overlay_frame = overlay.draw(
+                        frame=frame.copy(),
+                        hand_state=primary_hand,
+                        fps=engine.fps,
+                        active_gesture=engine.active_gesture_name,
+                        extra_info=extra_info,
+                    )
+                    if len(hand_states) > 1:
+                        overlay_frame = overlay.draw(
+                            frame=overlay_frame,
+                            hand_state=hand_states[1],
+                            fps=engine.fps,
+                            active_gesture=engine.active_gesture_name,
+                            extra_info=None,
+                        )
+                    cv2.imshow(config.window_title, overlay_frame)
+                    key = cv2.waitKey(1) & 0xFF
+                    if key == ord("q") or key == 27:
+                        # Em vez de quebrar bruto, sinalizamos parada
+                        running = False
+                        if tray:
+                            tray.stop()
+                        break
+                    elif key == ord("d"):
+                        overlay.toggle()
+                else:
+                    # Sem janela, roda no talo invisível (sem waitKey bloqueante)
+                    pass
+
+        except Exception as e:
+            logger.error(f"Erro no loop da câmera: {e}", exc_info=True)
+        finally:
+            engine.shutdown()
+            cv2.destroyAllWindows()
+            logger.info("HandsControll (Camera Loop) encerrado.")
+
+    # Iniciar pipeline de câmera em thread separada
+    cam_thread = threading.Thread(target=camera_loop, daemon=True)
+    cam_thread.start()
+
+    logger.info("Sistema rodando em background! Procure o ícone na bandeja.")
+
+    # ── Setup Tray App ──
+    from src.application.tray_app import TrayApp
+
+    def on_toggle_camera():
+        config.show_window = not config.show_window
+        if not config.show_window:
+            cv2.destroyAllWindows()
+
+    def on_pause():
+        nonlocal is_paused
+        is_paused = not is_paused
+
+    def on_reload():
+        # Por hora, reinicia o processo
+        import os
+        logger.info("Recarregando app para aplicar novo config.yaml...")
+        os.execv(sys.executable, ['python', '-m', 'src.main'])
+
+    def on_quit():
+        nonlocal running
+        running = False
+        if tray:
+            tray.stop()
+
+    tray = TrayApp(
+        toggle_camera_cb=on_toggle_camera,
+        is_camera_visible_cb=lambda: config.show_window,
+        pause_resume_cb=on_pause,
+        is_paused_cb=lambda: is_paused,
+        reload_config_cb=on_reload,
+        quit_cb=on_quit
+    )
+
     try:
-        while True:
-            # 1. Capturar frame
-            frame = engine._camera.read()
-            if frame is None:
-                continue
-
-            # 2. Espelhar frame horizontalmente (efeito espelho natural)
-            frame = cv2.flip(frame, 1)
-
-            # 3. Processar frame (detecção + gestos + ações HID)
-            hand_states = engine.process_frame(frame)
-
-            # 4. Desenhar overlay de debug (para cada mão detectada)
-            extra_info = {
-                "Alpha": f"{engine.smoother.alpha:.2f}",
-                "Maos": f"{len(hand_states)}",
-                "Cursor": "CONGELADO" if engine.smoother.is_frozen else "ativo",
-            }
-            # Overlay desenha todas as mãos encontradas
-            primary_hand = hand_states[0] if hand_states else None
-            frame = overlay.draw(
-                frame=frame,
-                hand_state=primary_hand,
-                fps=engine.fps,
-                active_gesture=engine.active_gesture_name,
-                extra_info=extra_info,
-            )
-            # Desenhar landmarks da segunda mão se existir
-            if len(hand_states) > 1:
-                frame = overlay.draw(
-                    frame=frame,
-                    hand_state=hand_states[1],
-                    fps=engine.fps,
-                    active_gesture=engine.active_gesture_name,
-                    extra_info=None,
-                )
-
-            # 5. Exibir frame
-            if config.show_window:
-                cv2.imshow(config.window_title, frame)
-
-            # 6. Processar teclas de controle
-            key = cv2.waitKey(1) & 0xFF
-
-            if key == ord("q") or key == 27:  # Q ou ESC
-                break
-            elif key == ord("d"):
-                overlay.toggle()
-            elif key == ord("+") or key == ord("="):
-                # Aumentar alpha (mais responsivo)
-                engine.smoother.alpha = engine.smoother.alpha + 0.05
-                logger.info(f"Suavização alpha: {engine.smoother.alpha:.2f}")
-            elif key == ord("-"):
-                # Diminuir alpha (mais suave)
-                engine.smoother.alpha = engine.smoother.alpha - 0.05
-                logger.info(f"Suavização alpha: {engine.smoother.alpha:.2f}")
-
-    except Exception as e:
-        logger.error(f"Erro no loop principal: {e}", exc_info=True)
-    finally:
-        engine.shutdown()
-        cv2.destroyAllWindows()
-        logger.info("HandsControll encerrado.")
+        tray.run()
+    except KeyboardInterrupt:
+        on_quit()
 
 
 if __name__ == "__main__":

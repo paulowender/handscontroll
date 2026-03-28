@@ -203,7 +203,7 @@ class HandState:
             idx_b: Índice do segundo landmark.
 
         Returns:
-            Distância euclidiana normalizada.
+            Distância euclidiana normalizada (entre 0 e 1, relativa ao frame).
         """
         if not self.is_valid:
             return 0.0
@@ -215,6 +215,29 @@ class HandState:
             (a["x"] - b["x"]) ** 2 +
             (a["y"] - b["y"]) ** 2
         )
+
+    @property
+    def palm_scale(self) -> float:
+        """
+        Calcula o tamanho da palma como fator de escala (0-1).
+        Útil para tornar a detecção de gestos invariante em relação
+        à distância da mão para a câmera.
+        Ponto de referência: Distância do Pulso (WRIST) até o início do dedo Médio (MIDDLE_MCP).
+        """
+        return self.distance_between(WRIST, MIDDLE_MCP)
+
+    def scaled_distance_between(self, idx_a: int, idx_b: int) -> float:
+        """
+        Calcula a distância entre 2 landmarks proporcional ao tamanho da mão.
+        Se a distância for igual ao tamanho da palma, o retorno é 1.0.
+
+        Isso garante que um threshold ajustado permaneça igual independente
+        se a pessoa está colada na câmera ou a 2 metros de distância.
+        """
+        scale = self.palm_scale
+        if scale <= 0.001:  # Prevenir divisão por zero
+            return float('inf')
+        return self.distance_between(idx_a, idx_b) / scale
 
     def distance_3d_between(self, idx_a: int, idx_b: int) -> float:
         """
