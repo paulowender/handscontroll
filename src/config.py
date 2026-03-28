@@ -48,7 +48,7 @@ class SmootherConfig:
     """Configurações do filtro de suavização EMA."""
     # Alpha menor = mais suave (menos responsivo)
     # Alpha maior = menos suave (mais responsivo)
-    alpha: float = 0.35
+    alpha: float = 0.20
     # Velocity gate: distância normalizada máxima entre frames consecutivos.
     # Acima disso é considerado reposicionamento e o cursor congela.
     max_velocity: float = 0.15
