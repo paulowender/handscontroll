@@ -68,6 +68,17 @@ class GestureConfig:
     # Frames mínimos na transição antes de confirmar (anti-flicker)
     pinch_grab_confirm_frames: int = 2
 
+    # --- Right Click (Clique Direito) ---
+    # Polegar + dedo médio
+    right_click_activate: float = 0.045
+    right_click_deactivate: float = 0.07
+
+    # --- Scroll Gesture (Rolagem com dois dedos) ---
+    # Fator de sensibilidade (pixels de scroll por unidade de distância Y)
+    scroll_sensitivity: float = 80.0
+    # Ignorar movimentos menores que essa variação (anti-jitter)
+    scroll_deadzone: float = 0.01
+
     # --- Two-Hand Zoom (Zoom com duas mãos abertas) ---
     # Distância mínima entre palmas para ativar zoom (normalizada 0-1)
     zoom_min_palm_distance: float = 0.15

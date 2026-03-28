@@ -22,6 +22,7 @@ class ActionType(Enum):
     MOUSE_UP = auto()
     MOUSE_CLICK = auto()
     MOUSE_DOUBLE_CLICK = auto()
+    MOUSE_RIGHT_CLICK = auto()
     SCROLL = auto()
     KEY_PRESS = auto()
     VOLUME_UP = auto()

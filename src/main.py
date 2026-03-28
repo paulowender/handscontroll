@@ -73,6 +73,10 @@ def check_prerequisites():
         sys.exit(1)
 
 
+from src.domain.gestures.click_drag import ClickDragGesture
+from src.domain.gestures.right_click import RightClickGesture
+from src.domain.gestures.scroll_gesture import ScrollGesture
+
 def create_engine(config: AppConfig) -> GestureEngine:
     """
     Cria e configura o GestureEngine com todos os gestos.
@@ -84,6 +88,8 @@ def create_engine(config: AppConfig) -> GestureEngine:
 
     # Registrar gestos (ordem não importa, prioridade resolve conflitos)
     engine.register_gesture(ClickDragGesture(config.gesture))
+    engine.register_gesture(RightClickGesture(config.gesture))
+    engine.register_gesture(ScrollGesture(config.gesture))
     engine.register_gesture(PinchZoomGesture(config.gesture))
     engine.register_gesture(VolumeRotateGesture(config.gesture))
     engine.register_gesture(AirTapGesture(config.gesture))

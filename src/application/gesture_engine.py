@@ -245,6 +245,9 @@ class GestureEngine:
             self._hid.click()
             self._hid.click()
 
+        elif action.action_type == ActionType.MOUSE_RIGHT_CLICK:
+            self._hid.click("right")
+
         elif action.action_type == ActionType.SCROLL:
             self._hid.scroll(action.scroll_amount)
 
