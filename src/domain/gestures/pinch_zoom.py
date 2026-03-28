@@ -1,21 +1,26 @@
 """
-pinch_zoom.py — Gesto de pinça para zoom (scroll).
+pinch_zoom.py — Gesto de zoom com duas mãos abertas.
 
-Detecta quando o polegar e o indicador se aproximam (pinça ativa)
-e converte o delta de distância entre frames em scroll vertical,
-simulando o gesto natural de zoom com dois dedos.
+Detecta duas mãos com palmas abertas voltadas para a câmera e
+converte a variação de distância entre elas em scroll (zoom).
 
 Lógica:
-1. Distância polegar↔indicador < threshold → pinça ativa
-2. Delta de distância vs frame anterior → scroll up/down
-3. Distância > threshold → pinça desativa
+1. Requer exatamente 2 mãos detectadas, ambas com dedos abertos
+2. Calcula a distância entre os centros das palmas
+3. Delta de distância entre frames → scroll proporcional:
+   - Afastar mãos = zoom in (scroll up)
+   - Aproximar mãos = zoom out (scroll down)
+4. Velocidade proporcional: pouco afastamento = zoom suave,
+   muito afastamento = zoom rápido
+5. Quando uma mão sai ou fecha, o zoom para imediatamente
 """
 
 import logging
+import math
 from typing import Optional
 
 from src.config import GestureConfig
-from src.domain.hand_state import HandState, THUMB_TIP, INDEX_TIP
+from src.domain.hand_state import HandState
 from src.domain.gestures.base import BaseGesture, GestureAction, ActionType
 
 logger = logging.getLogger(__name__)
@@ -23,82 +28,117 @@ logger = logging.getLogger(__name__)
 
 class PinchZoomGesture(BaseGesture):
     """
-    Gesto de pinça para controle de zoom via scroll.
+    Gesto de zoom usando duas mãos abertas.
 
-    Usa histerese nos limiares de ativação/desativação para
-    evitar oscilação quando a distância está próxima do threshold.
+    Ativa apenas quando ambas as mãos estão com palma aberta
+    (mínimo de dedos estendidos configurável). A distância entre
+    as palmas controla a intensidade e direção do zoom.
     """
 
     def __init__(self, config: GestureConfig):
         self._config = config
         self._active = False
+        # Distância de referência quando o zoom foi ativado (baseline)
+        self._baseline_distance: Optional[float] = None
+        # Distância do frame anterior para cálculo de delta
         self._prev_distance: Optional[float] = None
 
-    def detect(self, hand_state: HandState) -> Optional[GestureAction]:
+    def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
-        Detecta o gesto de pinça e calcula o scroll correspondente.
+        Detecta zoom com duas mãos e calcula scroll proporcional.
 
-        Returns:
-            GestureAction com SCROLL se a pinça está ativa e houve
-            variação de distância significativa, None caso contrário.
+        Requer exatamente 2 mãos válidas com palmas abertas.
+        Retorna SCROLL com intensidade proporcional ao delta de distância.
         """
-        if not hand_state.is_valid:
+        # ── Verificar pré-condições: 2 mãos válidas e abertas ──
+        if len(hand_states) < 2:
+            self._deactivate("menos de 2 mãos")
             return None
 
-        # Calcular distância entre polegar e indicador
-        distance = hand_state.distance_between(THUMB_TIP, INDEX_TIP)
+        hand_a = hand_states[0]
+        hand_b = hand_states[1]
 
-        # ── Ativação/Desativação com histerese ──
+        if not hand_a.is_valid or not hand_b.is_valid:
+            self._deactivate("mão inválida")
+            return None
+
+        # Verificar se ambas as mãos têm dedos suficientes estendidos
+        # (palma aberta voltada para a câmera)
+        fingers_a = sum(hand_a.fingers_extended)
+        fingers_b = sum(hand_b.fingers_extended)
+        min_fingers = self._config.zoom_min_fingers_open
+
+        if fingers_a < min_fingers or fingers_b < min_fingers:
+            self._deactivate(f"dedos insuficientes ({fingers_a}, {fingers_b})")
+            return None
+
+        # ── Calcular distância entre as palmas ──
+        palm_a = hand_a.palm_center
+        palm_b = hand_b.palm_center
+        current_distance = math.sqrt(
+            (palm_a.x - palm_b.x) ** 2 +
+            (palm_a.y - palm_b.y) ** 2
+        )
+
+        # ── Ativação ──
         if not self._active:
-            if distance < self._config.pinch_activate_distance:
+            # Só ativar se as mãos estão a uma distância mínima
+            if current_distance >= self._config.zoom_min_palm_distance:
                 self._active = True
-                self._prev_distance = distance
-                logger.debug(f"Pinch ativado (dist={distance:.3f})")
-                return None  # Não gerar scroll no frame de ativação
-        else:
-            if distance > self._config.pinch_deactivate_distance:
-                self._active = False
-                self._prev_distance = None
-                logger.debug(f"Pinch desativado (dist={distance:.3f})")
-                return None
-
-        if not self._active:
+                self._baseline_distance = current_distance
+                self._prev_distance = current_distance
+                logger.debug(
+                    f"TwoHandZoom ATIVADO (dist={current_distance:.3f})"
+                )
             return None
 
-        # ── Calcular delta de distância ──
-        if self._prev_distance is not None:
-            delta = distance - self._prev_distance
+        # ── Calcular delta de distância (proporcional) ──
+        if self._prev_distance is None:
+            self._prev_distance = current_distance
+            return None
 
-            # Converter delta em quantidade de scroll
-            scroll_amount = int(delta * self._config.pinch_scroll_sensitivity)
+        delta = current_distance - self._prev_distance
+        self._prev_distance = current_distance
 
-            self._prev_distance = distance
+        # Converter delta em scroll com sensibilidade proporcional:
+        # delta grande → scroll rápido, delta pequeno → scroll suave
+        raw_scroll = delta * self._config.zoom_sensitivity
 
-            if abs(scroll_amount) > 0:
-                return GestureAction(
-                    action_type=ActionType.SCROLL,
-                    gesture_name=self.name,
-                    scroll_amount=scroll_amount,
-                )
+        # Clampar para evitar saltos bruscos
+        max_scroll = self._config.zoom_max_scroll_per_frame
+        scroll_amount = int(max(-max_scroll, min(max_scroll, raw_scroll)))
 
-        self._prev_distance = distance
-        return None
+        # Ignorar micro-variações (anti-ruído)
+        if abs(scroll_amount) == 0:
+            return None
 
-    @property
-    def name(self) -> str:
-        return "Pinch/Zoom"
+        return GestureAction(
+            action_type=ActionType.SCROLL,
+            gesture_name=self.name,
+            scroll_amount=scroll_amount,
+        )
 
-    @property
-    def priority(self) -> int:
-        # Prioridade alta — sobrescreve click/drag quando pinça está ativa
-        return 20
-
-    def reset(self):
-        """Reseta o estado da pinça."""
+    def _deactivate(self, reason: str = ""):
+        """Desativa o zoom e reseta o estado."""
+        if self._active:
+            logger.debug(f"TwoHandZoom DESATIVADO ({reason})")
         self._active = False
+        self._baseline_distance = None
         self._prev_distance = None
 
     @property
+    def name(self) -> str:
+        return "Two-Hand Zoom"
+
+    @property
+    def priority(self) -> int:
+        # Prioridade alta — quando 2 mãos abertas estão presentes,
+        # o zoom tem preferência sobre click/drag
+        return 20
+
+    def reset(self):
+        self._deactivate("reset")
+
+    @property
     def is_active(self) -> bool:
-        """Retorna se a pinça está ativa (para debug/overlay)."""
         return self._active

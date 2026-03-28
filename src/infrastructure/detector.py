@@ -43,13 +43,15 @@ class HandDetector:
     Wrapper para o MediaPipe HandLandmarker.
 
     Usa o modo LIVE_STREAM com callback assíncrono para performance
-    máxima. Os resultados são acessíveis via propriedade latest_result.
+    máxima. Os resultados são acessíveis via propriedade latest_results.
+    Suporta detecção de múltiplas mãos simultaneamente.
     """
 
     def __init__(self, config: DetectorConfig):
         self._config = config
         self._detector: Optional[vision.HandLandmarker] = None
-        self._latest_result: Optional[DetectionResult] = None
+        # Lista de resultados (uma entrada por mão detectada)
+        self._latest_results: list[DetectionResult] = []
         self._frame_count = 0
 
     def initialize(self) -> "HandDetector":
@@ -80,7 +82,10 @@ class HandDetector:
         )
 
         self._detector = vision.HandLandmarker.create_from_options(options)
-        logger.info("MediaPipe HandLandmarker inicializado com sucesso.")
+        logger.info(
+            f"MediaPipe HandLandmarker inicializado "
+            f"(max_hands={self._config.max_num_hands})."
+        )
         return self
 
     def _on_result(
@@ -92,24 +97,28 @@ class HandDetector:
         """
         Callback chamado pelo MediaPipe quando um resultado está pronto.
 
-        Converte o resultado do MediaPipe para nosso DetectionResult
-        desacoplado, mantendo apenas os dados necessários.
+        Converte o resultado do MediaPipe para uma lista de DetectionResult
+        desacoplados — um por mão detectada.
         """
-        if result.hand_landmarks and len(result.hand_landmarks) > 0:
-            # Extrair landmarks da primeira mão detectada
-            hand_lms = result.hand_landmarks[0]
+        if not result.hand_landmarks:
+            self._latest_results = []
+            return
+
+        results = []
+        for i in range(len(result.hand_landmarks)):
+            hand_lms = result.hand_landmarks[i]
             world_lms = (
-                result.hand_world_landmarks[0]
-                if result.hand_world_landmarks
+                result.hand_world_landmarks[i]
+                if result.hand_world_landmarks and i < len(result.hand_world_landmarks)
                 else []
             )
 
             # Determinar handedness
             handedness = "Unknown"
-            if result.handedness and len(result.handedness) > 0:
-                handedness = result.handedness[0][0].category_name
+            if result.handedness and i < len(result.handedness):
+                handedness = result.handedness[i][0].category_name
 
-            self._latest_result = DetectionResult(
+            results.append(DetectionResult(
                 landmarks=[
                     {"x": lm.x, "y": lm.y, "z": lm.z}
                     for lm in hand_lms
@@ -120,16 +129,15 @@ class HandDetector:
                 ],
                 handedness=handedness,
                 timestamp_ms=timestamp_ms,
-            )
-        else:
-            # Nenhuma mão detectada
-            self._latest_result = None
+            ))
+
+        self._latest_results = results
 
     def detect_async(self, frame) -> None:
         """
         Envia um frame para detecção assíncrona.
 
-        O resultado estará disponível via latest_result após o callback.
+        O resultado estará disponível via latest_results após o callback.
 
         Args:
             frame: Frame OpenCV (BGR numpy array).
@@ -142,20 +150,24 @@ class HandDetector:
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
 
-        # Timestamp baseado no contador de frames (monotonicamente crescente)
+        # Timestamp monotonicamente crescente
         self._frame_count += 1
         timestamp_ms = int(time.time() * 1000)
 
         try:
             self._detector.detect_async(mp_image, timestamp_ms)
         except Exception as e:
-            # Pode ocorrer se timestamps não forem monotônicos
             logger.debug(f"Erro na detecção assíncrona: {e}")
 
     @property
+    def latest_results(self) -> list[DetectionResult]:
+        """Retorna a lista de resultados mais recentes (um por mão)."""
+        return self._latest_results
+
+    @property
     def latest_result(self) -> Optional[DetectionResult]:
-        """Retorna o resultado mais recente da detecção."""
-        return self._latest_result
+        """Retorna o resultado da primeira mão (compat. retroativa)."""
+        return self._latest_results[0] if self._latest_results else None
 
     def close(self):
         """Libera recursos do detector."""
@@ -168,3 +180,4 @@ class HandDetector:
 
     def __exit__(self, *args):
         self.close()
+

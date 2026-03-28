@@ -39,15 +39,18 @@ class AirTapGesture(BaseGesture):
         self._z_velocities: list[float] = []
         self._velocity_buffer_size = 3
 
-    def detect(self, hand_state: HandState) -> Optional[GestureAction]:
+    def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
         Detecta um air tap (aproximação rápida no eixo Z).
 
         O tap é confirmado apenas quando há uma mudança consistente
         de velocidade no eixo Z ao longo de múltiplos frames.
+        Usa a primeira mão detectada.
         """
-        if not hand_state.is_valid:
+        if not hand_states or not hand_states[0].is_valid:
             return None
+
+        hand_state = hand_states[0]
 
         # Usar world landmarks para obter coordenada Z real (em metros)
         current_z = hand_state.get_world_z(INDEX_TIP)

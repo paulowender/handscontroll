@@ -147,19 +147,31 @@ def main():
             frame = cv2.flip(frame, 1)
 
             # 3. Processar frame (detecção + gestos + ações HID)
-            hand_state = engine.process_frame(frame)
+            hand_states = engine.process_frame(frame)
 
-            # 4. Desenhar overlay de debug
+            # 4. Desenhar overlay de debug (para cada mão detectada)
             extra_info = {
                 "Alpha": f"{engine.smoother.alpha:.2f}",
+                "Maos": f"{len(hand_states)}",
             }
+            # Overlay desenha todas as mãos encontradas
+            primary_hand = hand_states[0] if hand_states else None
             frame = overlay.draw(
                 frame=frame,
-                hand_state=hand_state,
+                hand_state=primary_hand,
                 fps=engine.fps,
                 active_gesture=engine.active_gesture_name,
                 extra_info=extra_info,
             )
+            # Desenhar landmarks da segunda mão se existir
+            if len(hand_states) > 1:
+                frame = overlay.draw(
+                    frame=frame,
+                    hand_state=hand_states[1],
+                    fps=engine.fps,
+                    active_gesture=engine.active_gesture_name,
+                    extra_info=None,
+                )
 
             # 5. Exibir frame
             if config.show_window:

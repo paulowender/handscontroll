@@ -64,12 +64,12 @@ class BaseGesture(ABC):
     """
 
     @abstractmethod
-    def detect(self, hand_state: HandState) -> Optional[GestureAction]:
+    def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
-        Analisa o estado da mão e identifica se o gesto está ocorrendo.
+        Analisa o estado da(s) mão(s) e identifica se o gesto está ocorrendo.
 
         Args:
-            hand_state: Estado atual da mão com landmarks e propriedades.
+            hand_states: Lista de estados das mãos detectadas (pode ter 0, 1 ou 2).
 
         Returns:
             GestureAction se o gesto foi detectado, None caso contrário.

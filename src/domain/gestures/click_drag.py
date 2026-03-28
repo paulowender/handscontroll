@@ -1,13 +1,14 @@
 """
-click_drag.py — Gesto de clique e arraste (mão aberta/fechada).
+click_drag.py — Gesto de clique e arraste via pinça (polegar + indicador).
 
 Lógica:
-- Mão aberta → fechada: mouseDown (inicia clique/arraste)
-- Mão fechada + movimento: arraste (drag)
-- Mão fechada → aberta: mouseUp (finaliza clique/arraste)
+- Polegar + indicador juntos (pinça) → mouseDown (segurar/grab)
+- Enquanto em pinça + movimento → arraste (drag)
+- Polegar + indicador separados → mouseUp (soltar)
 
-Usa histerese (state_change_frames) para evitar transições acidentais
-causadas por detecção instável entre frames.
+Usa a posição do indicador para controle do cursor, e a distância
+polegar-indicador para determinar o estado grab/release.
+Histerese nos thresholds evita flutuação entre estados.
 """
 
 import logging
@@ -15,119 +16,111 @@ from enum import Enum, auto
 from typing import Optional
 
 from src.config import GestureConfig
-from src.domain.hand_state import HandState
+from src.domain.hand_state import HandState, THUMB_TIP, INDEX_TIP
 from src.domain.gestures.base import BaseGesture, GestureAction, ActionType
 
 logger = logging.getLogger(__name__)
 
 
-class _HandPhase(Enum):
-    """Fase atual da máquina de estados do gesto."""
-    IDLE = auto()       # Mão aberta, sem ação
-    PRESSING = auto()   # Transição para fechada (aguardando confirmação)
-    HELD = auto()       # Mouse pressionado (arrastando)
-    RELEASING = auto()  # Transição para aberta (aguardando confirmação)
+class _GrabPhase(Enum):
+    """Fase atual da máquina de estados do pinch-grab."""
+    IDLE = auto()        # Dedos separados, cursor livre
+    CONFIRMING = auto()  # Pinça detectada, aguardando confirmação (anti-flicker)
+    HELD = auto()        # Mouse pressionado (arrastando)
+    RELEASING = auto()   # Separação detectada, aguardando confirmação
 
 
 class ClickDragGesture(BaseGesture):
     """
-    Gesto de clique e arraste baseado em mão aberta/fechada.
+    Gesto de clique e arraste baseado em pinça (polegar + indicador).
 
-    Implementa uma máquina de estados com histerese para
-    transições confiáveis entre os estados IDLE e HELD.
+    Quando o polegar e o indicador se juntam, o mouse é pressionado.
+    Quando se separam, o mouse é solto. Usa histerese nos thresholds
+    e confirmação por frames para evitar transições acidentais.
     """
 
     def __init__(self, config: GestureConfig):
         self._config = config
-        self._phase = _HandPhase.IDLE
-        # Contador de frames no estado de transição (histerese)
+        self._phase = _GrabPhase.IDLE
         self._transition_frames = 0
-        # Threshold de frames necessários para confirmar transição
-        self._required_frames = config.state_change_frames
 
-    def detect(self, hand_state: HandState) -> Optional[GestureAction]:
+    def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
-        Detecta transições mão aberta ↔ fechada e gera ações de mouse.
+        Detecta pinça polegar-indicador e gera ações de mouse.
 
-        A máquina de estados garante que transições rápidas/instáveis
-        não causem clicks acidentais.
+        Usa a primeira mão detectada (mão principal).
+        Retorna MOUSE_MOVE sempre, e MOUSE_DOWN/MOUSE_UP nas transições.
         """
-        if not hand_state.is_valid:
+        if not hand_states or not hand_states[0].is_valid:
             return None
 
-        is_closed = hand_state.is_closed
-        is_open = hand_state.is_open
+        hand = hand_states[0]
+        tip = hand.index_tip
 
-        # Coordenadas do indicador para movimento do cursor
-        tip = hand_state.index_tip
+        # Distância entre polegar e indicador
+        pinch_dist = hand.distance_between(THUMB_TIP, INDEX_TIP)
+
+        # Determinar se está em pinça com base nos thresholds com histerese
+        is_pinching = pinch_dist < self._config.pinch_grab_activate
+        is_released = pinch_dist > self._config.pinch_grab_deactivate
 
         # ── MÁQUINA DE ESTADOS ──
-        if self._phase == _HandPhase.IDLE:
-            if is_closed:
-                # Iniciar transição: mão fechando
+        if self._phase == _GrabPhase.IDLE:
+            if is_pinching:
                 self._transition_frames += 1
-                if self._transition_frames >= self._required_frames:
-                    # Confirmada a transição → mouseDown
-                    self._phase = _HandPhase.HELD
+                if self._transition_frames >= self._config.pinch_grab_confirm_frames:
+                    self._phase = _GrabPhase.HELD
                     self._transition_frames = 0
-                    logger.debug("Gesto ClickDrag: IDLE → HELD (mouseDown)")
+                    logger.debug(f"PinchGrab: IDLE → HELD (dist={pinch_dist:.3f})")
                     return GestureAction(
                         action_type=ActionType.MOUSE_DOWN,
                         gesture_name=self.name,
-                        x=tip.x,
-                        y=tip.y,
+                        x=tip.x, y=tip.y,
                     )
             else:
                 self._transition_frames = 0
 
-            # Enquanto em IDLE, mover cursor normalmente
+            # Cursor livre — mover com o indicador
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
-                x=tip.x,
-                y=tip.y,
+                x=tip.x, y=tip.y,
             )
 
-        elif self._phase == _HandPhase.HELD:
-            if is_open:
-                # Iniciar transição: mão abrindo
+        elif self._phase == _GrabPhase.HELD:
+            if is_released:
                 self._transition_frames += 1
-                if self._transition_frames >= self._required_frames:
-                    # Confirmada a transição → mouseUp
-                    self._phase = _HandPhase.IDLE
+                if self._transition_frames >= self._config.pinch_grab_confirm_frames:
+                    self._phase = _GrabPhase.IDLE
                     self._transition_frames = 0
-                    logger.debug("Gesto ClickDrag: HELD → IDLE (mouseUp)")
+                    logger.debug(f"PinchGrab: HELD → IDLE (dist={pinch_dist:.3f})")
                     return GestureAction(
                         action_type=ActionType.MOUSE_UP,
                         gesture_name=self.name,
-                        x=tip.x,
-                        y=tip.y,
+                        x=tip.x, y=tip.y,
                     )
             else:
                 self._transition_frames = 0
 
-            # Enquanto HELD, mover cursor (arrastando)
+            # Arrastando — mover com o indicador
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
-                x=tip.x,
-                y=tip.y,
+                x=tip.x, y=tip.y,
             )
 
         return None
 
     @property
     def name(self) -> str:
-        return "Click/Drag"
+        return "Pinch Grab"
 
     @property
     def priority(self) -> int:
-        # Prioridade base — outros gestos mais específicos podem sobrescrevê-lo
         return 10
 
     def reset(self):
-        """Reseta a máquina de estados."""
-        self._phase = _HandPhase.IDLE
+        self._phase = _GrabPhase.IDLE
         self._transition_frames = 0
 
     @property

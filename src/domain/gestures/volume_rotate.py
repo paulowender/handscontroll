@@ -33,16 +33,17 @@ class VolumeRotateGesture(BaseGesture):
         self._prev_angle: Optional[float] = None
         self._active = False
 
-    def detect(self, hand_state: HandState) -> Optional[GestureAction]:
+    def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
         Detecta rotação do polegar-indicador e gera ação de volume.
 
         O gesto é ativado quando exatamente polegar + indicador
-        estão estendidos (pose de "arma/L").
+        estão estendidos (pose de "arma/L"). Usa a primeira mão.
         """
-        if not hand_state.is_valid:
+        if not hand_states or not hand_states[0].is_valid:
             return None
 
+        hand_state = hand_states[0]
         fingers = hand_state.fingers_extended
 
         # Ativar apenas quando polegar + indicador estendidos, outros fechados

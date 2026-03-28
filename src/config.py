@@ -37,7 +37,7 @@ class CameraConfig:
 @dataclass(frozen=True)
 class DetectorConfig:
     """Configurações do MediaPipe HandLandmarker."""
-    max_num_hands: int = 1
+    max_num_hands: int = 2
     min_detection_confidence: float = 0.7
     min_tracking_confidence: float = 0.5
     min_presence_confidence: float = 0.5
@@ -54,21 +54,23 @@ class SmootherConfig:
 @dataclass(frozen=True)
 class GestureConfig:
     """Limiares para detecção de gestos."""
-    # --- Click / Drag ---
-    # Limiar de distância para considerar dedo "dobrado" (normalizado 0-1)
-    finger_fold_threshold: float = 0.08
-    # Número mínimo de dedos dobrados para considerar "mão fechada"
-    min_closed_fingers: int = 4
-    # Histerese: frames mínimos no novo estado antes de confirmar transição
-    state_change_frames: int = 3
+    # --- Pinch Grab (Click / Drag via polegar+indicador) ---
+    # Distância máxima entre polegar e indicador para ativar "grab" (segurar)
+    pinch_grab_activate: float = 0.045
+    # Distância mínima para desativar grab (histerese evita flutuação)
+    pinch_grab_deactivate: float = 0.07
+    # Frames mínimos na transição antes de confirmar (anti-flicker)
+    pinch_grab_confirm_frames: int = 2
 
-    # --- Pinch / Zoom ---
-    # Distância máxima entre polegar e indicador para ativar pinça
-    pinch_activate_distance: float = 0.05
-    # Distância mínima para desativar pinça
-    pinch_deactivate_distance: float = 0.08
-    # Sensibilidade do scroll (pixels por unidade de delta)
-    pinch_scroll_sensitivity: float = 800.0
+    # --- Two-Hand Zoom (Zoom com duas mãos abertas) ---
+    # Distância mínima entre palmas para ativar zoom (normalizada 0-1)
+    zoom_min_palm_distance: float = 0.15
+    # Fator de escala: converte delta de distância em scroll amount
+    zoom_sensitivity: float = 25.0
+    # Zoom máximo por frame (evita saltos bruscos)
+    zoom_max_scroll_per_frame: int = 8
+    # Dedos mínimos estendidos em cada mão para considerar "palma aberta"
+    zoom_min_fingers_open: int = 4
 
     # --- Volume Rotate ---
     # Variação angular mínima (graus) por frame para ativar ajuste

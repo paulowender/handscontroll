@@ -105,14 +105,14 @@ class GestureEngine:
         logger.info(f"Gesto registrado: '{gesture.name}' (prioridade {gesture.priority})")
         return self
 
-    def process_frame(self, frame) -> Optional[HandState]:
+    def process_frame(self, frame) -> list[HandState]:
         """
         Processa um único frame e executa ações de gestos.
 
         Pipeline:
         1. Enviar frame para detecção assíncrona
-        2. Obter resultado mais recente
-        3. Converter para HandState
+        2. Obter resultados (múltiplas mãos)
+        3. Converter para lista de HandState
         4. Processar gestos e resolver conflitos
         5. Executar a ação vencedora via HID
 
@@ -120,7 +120,7 @@ class GestureEngine:
             frame: Frame OpenCV (BGR numpy array).
 
         Returns:
-            HandState atual (para uso pelo overlay) ou None.
+            Lista de HandState (para uso pelo overlay). Pode ser vazia.
         """
         # ── Atualizar métricas de FPS ──
         current_time = time.time()
@@ -134,33 +134,34 @@ class GestureEngine:
         # ── Enviar frame para detecção ──
         self._detector.detect_async(frame)
 
-        # ── Obter resultado mais recente ──
-        result = self._detector.latest_result
+        # ── Obter resultados de todas as mãos ──
+        results = self._detector.latest_results
 
-        if result is None:
+        if not results:
             self._frames_without_hand += 1
             if self._frames_without_hand >= self._max_frames_without_hand:
-                # Mão perdida por muito tempo → resetar gestos e mouse
                 self._reset_all_gestures()
                 if self._hid.is_mouse_down:
                     self._hid.mouse_up()
                 self._smoother.reset()
-            self._current_hand_state = None
+            self._current_hand_states = []
             self._active_gesture_name = ""
-            return None
+            return []
 
-        # ── Converter DetectionResult para HandState ──
+        # ── Converter DetectionResults para lista de HandState ──
         self._frames_without_hand = 0
-        hand_state = HandState(
-            landmarks=result.landmarks,
-            world_landmarks=result.world_landmarks,
-            handedness=result.handedness,
-            timestamp_ms=result.timestamp_ms,
-        )
-        self._current_hand_state = hand_state
+        hand_states = []
+        for result in results:
+            hand_states.append(HandState(
+                landmarks=result.landmarks,
+                world_landmarks=result.world_landmarks,
+                handedness=result.handedness,
+                timestamp_ms=result.timestamp_ms,
+            ))
+        self._current_hand_states = hand_states
 
         # ── Processar gestos e resolver conflitos ──
-        best_action = self._evaluate_gestures(hand_state)
+        best_action = self._evaluate_gestures(hand_states)
 
         if best_action is not None:
             self._execute_action(best_action)
@@ -168,9 +169,9 @@ class GestureEngine:
         else:
             self._active_gesture_name = ""
 
-        return hand_state
+        return hand_states
 
-    def _evaluate_gestures(self, hand_state: HandState) -> Optional[GestureAction]:
+    def _evaluate_gestures(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
         Avalia todos os gestos registrados e retorna a ação de maior prioridade.
 
@@ -185,7 +186,7 @@ class GestureEngine:
         event_action: Optional[GestureAction] = None
 
         for gesture in self._gestures:
-            action = gesture.detect(hand_state)
+            action = gesture.detect(hand_states)
             if action is None:
                 continue
 
@@ -258,8 +259,8 @@ class GestureEngine:
         return self._active_gesture_name
 
     @property
-    def current_hand_state(self) -> Optional[HandState]:
-        return self._current_hand_state
+    def current_hand_states(self) -> list[HandState]:
+        return self._current_hand_states if hasattr(self, '_current_hand_states') else []
 
     @property
     def smoother(self) -> ExponentialMovingAverage:
