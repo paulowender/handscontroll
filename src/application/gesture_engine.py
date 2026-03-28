@@ -160,6 +160,19 @@ class GestureEngine:
             ))
         self._current_hand_states = hand_states
 
+        # ── Botão de pânico: mão fechada (punho) = ignorar tudo ──
+        # Se a mão principal está fechada, pausar todo o controle.
+        # Funciona como um "dead man's switch" — sistema só opera
+        # quando a mão está em posição ativa (aberta ou pinça).
+        primary = hand_states[0]
+        if primary.is_closed:
+            if self._hid.is_mouse_down:
+                self._hid.mouse_up()
+            self._reset_all_gestures()
+            self._smoother.reset()
+            self._active_gesture_name = "✊ PAUSADO"
+            return hand_states
+
         # ── Processar gestos e resolver conflitos ──
         best_action = self._evaluate_gestures(hand_states)
 
