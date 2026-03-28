@@ -39,9 +39,11 @@ class ScrollGesture(BaseGesture):
         hand = hand_states[0]
         ext = hand.fingers_extended
         
-        # Ativa quando apenas indicador e médio estiverem estendidos
-        # [0]=polegar, [1]=indicador, [2]=médio, [3]=anelar, [4]=mínimo
-        if sum(ext) == 2 and ext[1] and ext[2]:
+        # Ativa quando indicador e médio estiverem estendidos e anelar/mínimo dobrados.
+        # Ignoramos o estado do polegar (ext[0]), pois a detecção dele costuma
+        # falhar (detectar como aberto) quando fechamos a mão lateralmente.
+        # [1]=indicador, [2]=médio, [3]=anelar, [4]=mínimo
+        if ext[1] and ext[2] and not ext[3] and not ext[4]:
             # Posição média vertical dos dois dedos
             avg_y = (hand.landmarks[INDEX_TIP]["y"] + hand.landmarks[MIDDLE_TIP]["y"]) / 2.0
 
@@ -55,8 +57,9 @@ class ScrollGesture(BaseGesture):
             # Se a mão moveu o suficiente (deadzone anti-jitter)
             if abs(delta_y) > self._config.scroll_deadzone:
                 # O pynput scroll(dx, dy) recebe dy positivo para rolar para *cima*.
-                # Se a mão desce (delta_y > 0), a rolagem rola para *baixo* (dy negativo).
-                scroll_amount = int(-(delta_y * self._config.scroll_sensitivity))
+                # Multiplicamos por uma sensibilidade MAIOR para garantir que funcione em browsers.
+                # Aumentando para 150 para ter uma rolagem mais fluida (antes 80.0).
+                scroll_amount = int(-(delta_y * 150.0))
                 
                 # Só despachar se tiver arredondado pra um inteiro não-zero
                 if scroll_amount != 0:
