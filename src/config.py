@@ -49,6 +49,12 @@ class SmootherConfig:
     # Alpha menor = mais suave (menos responsivo)
     # Alpha maior = menos suave (mais responsivo)
     alpha: float = 0.35
+    # Velocity gate: distância normalizada máxima entre frames consecutivos.
+    # Acima disso é considerado reposicionamento e o cursor congela.
+    max_velocity: float = 0.15
+    # Frames consecutivos abaixo do threshold para retomar o controle
+    # Evita que o cursor "pule" quando a mão para de repente após reposicionar.
+    settle_frames: int = 2
 
 
 @dataclass(frozen=True)

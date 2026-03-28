@@ -228,6 +228,10 @@ class GestureEngine:
         elif action.action_type == ActionType.MOUSE_CLICK:
             self._hid.click()
 
+        elif action.action_type == ActionType.MOUSE_DOUBLE_CLICK:
+            self._hid.click()
+            self._hid.click()
+
         elif action.action_type == ActionType.SCROLL:
             self._hid.scroll(action.scroll_amount)
 

@@ -153,6 +153,7 @@ def main():
             extra_info = {
                 "Alpha": f"{engine.smoother.alpha:.2f}",
                 "Maos": f"{len(hand_states)}",
+                "Cursor": "CONGELADO" if engine.smoother.is_frozen else "ativo",
             }
             # Overlay desenha todas as mãos encontradas
             primary_hand = hand_states[0] if hand_states else None

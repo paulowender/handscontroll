@@ -1,17 +1,20 @@
 """
-click_drag.py — Gesto de clique e arraste via pinça (polegar + indicador).
+click_drag.py — Gesto unificado de clique, duplo clique e arraste via pinça.
 
-Lógica:
-- Polegar + indicador juntos (pinça) → mouseDown (segurar/grab)
-- Enquanto em pinça + movimento → arraste (drag)
-- Polegar + indicador separados → mouseUp (soltar)
+Distingue a intenção do usuário pela duração e frequência da pinça:
 
-Usa a posição do indicador para controle do cursor, e a distância
-polegar-indicador para determinar o estado grab/release.
-Histerese nos thresholds evita flutuação entre estados.
+  ┌─────────────────────────────────────────────────────────┐
+  │  Pinça rápida (<300ms)        → Clique simples          │
+  │  Duas pinças rápidas (<500ms) → Duplo clique            │
+  │  Pinça segurada (>300ms)      → Drag (mouseDown+move)   │
+  └─────────────────────────────────────────────────────────┘
+
+A lógica usa uma máquina de estados com timers para diferenciar
+os três comportamentos usando o mesmo gesto físico.
 """
 
 import logging
+import time
 from enum import Enum, auto
 from typing import Optional
 
@@ -21,79 +24,163 @@ from src.domain.gestures.base import BaseGesture, GestureAction, ActionType
 
 logger = logging.getLogger(__name__)
 
+# Constantes de timing (em segundos)
+TAP_MAX_DURATION = 0.30       # Pinça < 300ms = tap (não drag)
+DOUBLE_TAP_WINDOW = 0.50      # Intervalo máximo entre dois taps para duplo clique
+DRAG_MIN_DURATION = 0.30      # Pinça > 300ms = inicia drag
 
-class _GrabPhase(Enum):
-    """Fase atual da máquina de estados do pinch-grab."""
-    IDLE = auto()        # Dedos separados, cursor livre
-    CONFIRMING = auto()  # Pinça detectada, aguardando confirmação (anti-flicker)
-    HELD = auto()        # Mouse pressionado (arrastando)
-    RELEASING = auto()   # Separação detectada, aguardando confirmação
+
+class _Phase(Enum):
+    """Fase da máquina de estados."""
+    IDLE = auto()              # Dedos separados, cursor livre
+    PINCH_STARTED = auto()     # Pinça detectada, aguardando intenção (tap vs drag)
+    DRAGGING = auto()          # Arrastando (mouseDown ativo)
+    WAIT_DOUBLE_TAP = auto()   # Tap concluído, aguardando segundo tap (ou timeout)
 
 
 class ClickDragGesture(BaseGesture):
     """
-    Gesto de clique e arraste baseado em pinça (polegar + indicador).
+    Gesto unificado: clique, duplo clique e arraste via pinça.
 
-    Quando o polegar e o indicador se juntam, o mouse é pressionado.
-    Quando se separam, o mouse é solto. Usa histerese nos thresholds
-    e confirmação por frames para evitar transições acidentais.
+    Usa timing para diferenciar automaticamente:
+    - Tap rápido = clique
+    - Dois taps rápidos = duplo clique
+    - Segurar = drag
     """
 
     def __init__(self, config: GestureConfig):
         self._config = config
-        self._phase = _GrabPhase.IDLE
+        self._phase = _Phase.IDLE
         self._transition_frames = 0
+
+        # Timers
+        self._pinch_start_time: float = 0.0   # Quando a pinça atual começou
+        self._last_tap_time: float = 0.0       # Quando o último tap terminou
 
     def detect(self, hand_states: list[HandState]) -> Optional[GestureAction]:
         """
-        Detecta pinça polegar-indicador e gera ações de mouse.
-
-        Usa a primeira mão detectada (mão principal).
-        Retorna MOUSE_MOVE sempre, e MOUSE_DOWN/MOUSE_UP nas transições.
+        Detecta pinça e decide entre clique, duplo clique ou drag.
         """
         if not hand_states or not hand_states[0].is_valid:
             return None
 
         hand = hand_states[0]
         tip = hand.index_tip
+        now = time.time()
 
-        # Distância entre polegar e indicador
+        # Distância polegar-indicador
         pinch_dist = hand.distance_between(THUMB_TIP, INDEX_TIP)
-
-        # Determinar se está em pinça com base nos thresholds com histerese
         is_pinching = pinch_dist < self._config.pinch_grab_activate
         is_released = pinch_dist > self._config.pinch_grab_deactivate
 
         # ── MÁQUINA DE ESTADOS ──
-        if self._phase == _GrabPhase.IDLE:
+
+        if self._phase == _Phase.IDLE:
             if is_pinching:
+                # Confirmação por frames (anti-flicker)
                 self._transition_frames += 1
                 if self._transition_frames >= self._config.pinch_grab_confirm_frames:
-                    self._phase = _GrabPhase.HELD
+                    self._phase = _Phase.PINCH_STARTED
+                    self._pinch_start_time = now
                     self._transition_frames = 0
-                    logger.debug(f"PinchGrab: IDLE → HELD (dist={pinch_dist:.3f})")
-                    return GestureAction(
-                        action_type=ActionType.MOUSE_DOWN,
-                        gesture_name=self.name,
-                        x=tip.x, y=tip.y,
-                    )
             else:
                 self._transition_frames = 0
 
-            # Cursor livre — mover com o indicador
+            # Cursor livre
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
                 x=tip.x, y=tip.y,
             )
 
-        elif self._phase == _GrabPhase.HELD:
+        elif self._phase == _Phase.PINCH_STARTED:
+            # Pinça ativa — decidir se é tap ou drag baseado no tempo
+            pinch_duration = now - self._pinch_start_time
+
+            if is_released:
+                # Soltou rápido → é um TAP
+                self._transition_frames += 1
+                if self._transition_frames >= self._config.pinch_grab_confirm_frames:
+                    self._transition_frames = 0
+
+                    # Verificar se é segundo tap (duplo clique)
+                    time_since_last_tap = now - self._last_tap_time
+                    if time_since_last_tap < DOUBLE_TAP_WINDOW and self._last_tap_time > 0:
+                        # Duplo clique!
+                        self._phase = _Phase.IDLE
+                        self._last_tap_time = 0
+                        logger.debug("Gesto: DUPLO CLIQUE")
+                        return GestureAction(
+                            action_type=ActionType.MOUSE_DOUBLE_CLICK,
+                            gesture_name=self.name,
+                            x=tip.x, y=tip.y,
+                        )
+                    else:
+                        # Primeiro tap → aguardar possível segundo
+                        self._phase = _Phase.WAIT_DOUBLE_TAP
+                        self._last_tap_time = now
+                        logger.debug("Gesto: tap detectado, aguardando duplo")
+            else:
+                self._transition_frames = 0
+
+                if pinch_duration >= DRAG_MIN_DURATION:
+                    # Segurou por tempo suficiente → iniciar DRAG
+                    self._phase = _Phase.DRAGGING
+                    self._last_tap_time = 0  # Cancelar duplo clique pendente
+                    logger.debug("Gesto: DRAG iniciado")
+                    return GestureAction(
+                        action_type=ActionType.MOUSE_DOWN,
+                        gesture_name=self.name,
+                        x=tip.x, y=tip.y,
+                    )
+
+            # Enquanto decide, mover cursor
+            return GestureAction(
+                action_type=ActionType.MOUSE_MOVE,
+                gesture_name=self.name,
+                x=tip.x, y=tip.y,
+            )
+
+        elif self._phase == _Phase.WAIT_DOUBLE_TAP:
+            # Aguardando segundo tap ou timeout
+
+            if is_pinching:
+                # Novo pinch começando — pode ser o segundo tap
+                self._transition_frames += 1
+                if self._transition_frames >= self._config.pinch_grab_confirm_frames:
+                    self._phase = _Phase.PINCH_STARTED
+                    self._pinch_start_time = now
+                    self._transition_frames = 0
+            else:
+                self._transition_frames = 0
+
+            # Verificar timeout do duplo clique
+            time_since_last_tap = now - self._last_tap_time
+            if time_since_last_tap >= DOUBLE_TAP_WINDOW:
+                # Timeout → confirmar como clique simples
+                self._phase = _Phase.IDLE
+                self._last_tap_time = 0
+                logger.debug("Gesto: CLIQUE SIMPLES (timeout duplo)")
+                return GestureAction(
+                    action_type=ActionType.MOUSE_CLICK,
+                    gesture_name=self.name,
+                    x=tip.x, y=tip.y,
+                )
+
+            # Mover cursor enquanto aguarda
+            return GestureAction(
+                action_type=ActionType.MOUSE_MOVE,
+                gesture_name=self.name,
+                x=tip.x, y=tip.y,
+            )
+
+        elif self._phase == _Phase.DRAGGING:
             if is_released:
                 self._transition_frames += 1
                 if self._transition_frames >= self._config.pinch_grab_confirm_frames:
-                    self._phase = _GrabPhase.IDLE
+                    self._phase = _Phase.IDLE
                     self._transition_frames = 0
-                    logger.debug(f"PinchGrab: HELD → IDLE (dist={pinch_dist:.3f})")
+                    logger.debug("Gesto: DRAG finalizado (mouseUp)")
                     return GestureAction(
                         action_type=ActionType.MOUSE_UP,
                         gesture_name=self.name,
@@ -102,7 +189,7 @@ class ClickDragGesture(BaseGesture):
             else:
                 self._transition_frames = 0
 
-            # Arrastando — mover com o indicador
+            # Arrastando
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
@@ -120,10 +207,11 @@ class ClickDragGesture(BaseGesture):
         return 10
 
     def reset(self):
-        self._phase = _GrabPhase.IDLE
+        self._phase = _Phase.IDLE
         self._transition_frames = 0
+        self._pinch_start_time = 0
+        self._last_tap_time = 0
 
     @property
     def current_phase(self) -> str:
-        """Retorna a fase atual (para debug/overlay)."""
         return self._phase.name
