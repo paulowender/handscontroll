@@ -85,7 +85,7 @@ class HIDController:
         self,
         norm_x: float,
         norm_y: float,
-        mirror: bool = True,
+        mirror: bool = False,
     ) -> tuple[int, int]:
         """
         Converte coordenadas normalizadas (0-1) para coordenadas de tela.
