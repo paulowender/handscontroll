@@ -65,7 +65,10 @@ class ClickDragGesture(BaseGesture):
             return None
 
         hand = hand_states[0]
-        tip = hand.index_tip
+        # Ponto de referência do cursor: o centro da palma é muito mais 
+        # estável que a ponta do indicador durante os gestos de pinça,
+        # evitando que o mouse 'fuja' do alvo ao fechar/abrir os dedos.
+        ref_point = hand.palm_center
         now = time.time()
 
         # Distância polegar-indicador
@@ -90,7 +93,7 @@ class ClickDragGesture(BaseGesture):
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
-                x=tip.x, y=tip.y,
+                x=ref_point.x, y=ref_point.y,
             )
 
         elif self._phase == _Phase.PINCH_STARTED:
@@ -113,7 +116,7 @@ class ClickDragGesture(BaseGesture):
                         return GestureAction(
                             action_type=ActionType.MOUSE_DOUBLE_CLICK,
                             gesture_name=self.name,
-                            x=tip.x, y=tip.y,
+                            x=ref_point.x, y=ref_point.y,
                         )
                     else:
                         # Primeiro tap → aguardar possível segundo
@@ -131,14 +134,14 @@ class ClickDragGesture(BaseGesture):
                     return GestureAction(
                         action_type=ActionType.MOUSE_DOWN,
                         gesture_name=self.name,
-                        x=tip.x, y=tip.y,
+                        x=ref_point.x, y=ref_point.y,
                     )
 
             # Enquanto decide, mover cursor
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
-                x=tip.x, y=tip.y,
+                x=ref_point.x, y=ref_point.y,
             )
 
         elif self._phase == _Phase.WAIT_DOUBLE_TAP:
@@ -164,14 +167,14 @@ class ClickDragGesture(BaseGesture):
                 return GestureAction(
                     action_type=ActionType.MOUSE_CLICK,
                     gesture_name=self.name,
-                    x=tip.x, y=tip.y,
+                    x=ref_point.x, y=ref_point.y,
                 )
 
             # Mover cursor enquanto aguarda
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
-                x=tip.x, y=tip.y,
+                x=ref_point.x, y=ref_point.y,
             )
 
         elif self._phase == _Phase.DRAGGING:
@@ -184,7 +187,7 @@ class ClickDragGesture(BaseGesture):
                     return GestureAction(
                         action_type=ActionType.MOUSE_UP,
                         gesture_name=self.name,
-                        x=tip.x, y=tip.y,
+                        x=ref_point.x, y=ref_point.y,
                     )
             else:
                 self._transition_frames = 0
@@ -193,7 +196,7 @@ class ClickDragGesture(BaseGesture):
             return GestureAction(
                 action_type=ActionType.MOUSE_MOVE,
                 gesture_name=self.name,
-                x=tip.x, y=tip.y,
+                x=ref_point.x, y=ref_point.y,
             )
 
         return None
