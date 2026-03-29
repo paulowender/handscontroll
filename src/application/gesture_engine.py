@@ -262,6 +262,38 @@ class GestureEngine:
 
         elif action.action_type == ActionType.KEY_PRESS:
             self._hid.press_key(action.key)
+            
+        elif action.action_type == ActionType.SHOW_DESKTOP:
+            # Win + D
+            self._hid.execute_shortcut(["cmd", "d"])
+            
+        elif action.action_type == ActionType.SWITCH_WINDOW_NEXT:
+            # Alt + Tab
+            self._hid.execute_shortcut(["alt", "tab"])
+            
+        elif action.action_type == ActionType.SWITCH_WINDOW_PREV:
+            # Alt + Shift + Tab
+            self._hid.execute_shortcut(["alt", "shift", "tab"])
+            
+        elif action.action_type == ActionType.CLOSE_WINDOW:
+            # Alt + F4
+            self._hid.execute_shortcut(["alt", "f4"])
+            
+        elif action.action_type == ActionType.CAROUSEL_HOLD:
+            # Pressiona e segura ALT
+            self._hid.hold_key("alt")
+            
+        elif action.action_type == ActionType.CAROUSEL_TAB:
+            # Pressiona e solta TAB (enquanto ALT está segurado)
+            self._hid.press_key("tab")
+            
+        elif action.action_type == ActionType.CAROUSEL_SHIFT_TAB:
+            # Pressiona e solta Shift+Tab
+            self._hid.execute_shortcut(["shift", "tab"])
+            
+        elif action.action_type == ActionType.CAROUSEL_RELEASE:
+            # Solta o ALT pra efetivar a troca
+            self._hid.release_key("alt")
 
     def _reset_all_gestures(self):
         """Reseta o estado interno de todos os gestos registrados."""
@@ -290,9 +322,11 @@ class GestureEngine:
         """Encerra todos os componentes de forma ordenada."""
         logger.info("Encerrando GestureEngine...")
 
-        # Garantir que mouse seja solto
-        if self._hid and self._hid.is_mouse_down:
-            self._hid.mouse_up()
+        # Garantir que mouse seja solto e modificadores soltos
+        if self._hid:
+            if self._hid.is_mouse_down:
+                self._hid.mouse_up()
+            self._hid.reset_modifiers()
 
         if self._detector:
             self._detector.close()

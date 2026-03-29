@@ -28,6 +28,18 @@ class ActionType(Enum):
     VOLUME_UP = auto()
     VOLUME_DOWN = auto()
     PLAY_PAUSE = auto()
+    
+    # Bimanual Actions
+    SHOW_DESKTOP = auto()
+    SWITCH_WINDOW_NEXT = auto()
+    SWITCH_WINDOW_PREV = auto()
+    CLOSE_WINDOW = auto()
+    
+    # Bimanual Carousel Mode
+    CAROUSEL_HOLD = auto()
+    CAROUSEL_TAB = auto()
+    CAROUSEL_SHIFT_TAB = auto()
+    CAROUSEL_RELEASE = auto()
 
 
 @dataclass

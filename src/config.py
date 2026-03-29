@@ -102,6 +102,20 @@ class GestureConfig:
     # Cooldown em segundos entre taps consecutivos
     air_tap_cooldown: float = 0.5
 
+    # --- Bimanual: Show Desktop ---
+    # Quanto as mãos devem cair juntas no eixo Y (proporcional ao tamanho do frame)
+    show_desktop_deadzone: float = 0.15
+
+    # --- Bimanual: Close Window (Alt+F4) ---
+    # Distância vertical da martelada do pulso
+    close_window_deadzone: float = 0.20
+
+    # --- Bimanual: Switch Window (Alt+Tab) ---
+    # Proporcional à distância do delta x no frame vs tamanho da tela
+    switch_window_deadzone: float = 0.20
+    # Segundos antes de aceitar outro switch (para não metralhar Alt+Tab)
+    switch_window_cooldown: float = 1.0
+
 
 @dataclass(frozen=True)
 class OverlayConfig:

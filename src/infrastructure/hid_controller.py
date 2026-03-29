@@ -174,12 +174,8 @@ class HIDController:
 
     def press_key(self, key: str):
         """
-        Pressiona uma tecla.
-
+        Pressiona uma tecla simples.
         Suporta teclas especiais de mídia e teclas normais.
-
-        Args:
-            key: Nome da tecla ('playpause', 'volumeup', 'volumedown', etc.).
         """
         try:
             key_obj = self._resolve_key(key)
@@ -188,6 +184,51 @@ class HIDController:
             logger.debug(f"Tecla pressionada: {key}")
         except Exception as e:
             logger.warning(f"Erro ao pressionar tecla '{key}': {e}")
+
+    def execute_shortcut(self, keys: list[str]):
+        """
+        Executa um atalho de teclado composto (ex: ['cmd', 'd']).
+        Pressiona as teclas na ordem especificada e as libera na ordem inversa.
+        """
+        try:
+            # Resolver todas as strings para KeyboardController keys
+            key_objs = [self._resolve_key(k) for k in keys]
+            
+            # Press order
+            for k in key_objs:
+                self._keyboard.press(k)
+            
+            # Release reverse
+            for k in reversed(key_objs):
+                self._keyboard.release(k)
+                
+            logger.debug(f"Atalho acionado: {keys}")
+        except Exception as e:
+            logger.warning(f"Erro ao executar atalho {keys}: {e}")
+
+    def hold_key(self, key: str):
+        """Prende logicamente uma tecla (ex: 'alt')."""
+        try:
+            k = self._resolve_key(key)
+            self._keyboard.press(k)
+        except Exception as e:
+            logger.warning(f"Erro ao prender tecla {key}: {e}")
+
+    def release_key(self, key: str):
+        """Solta logicamente uma tecla presa (ex: 'alt')."""
+        try:
+            k = self._resolve_key(key)
+            self._keyboard.release(k)
+        except Exception as e:
+            logger.warning(f"Erro ao soltar tecla {key}: {e}")
+
+    def reset_modifiers(self):
+        """Libera chaves críticas (Alt, Shift, Ctrl, Cmd) presas se o sistema abortar."""
+        try:
+            for mod in ["alt", "shift", "ctrl", "cmd"]:
+                self.release_key(mod)
+        except Exception:
+            pass
 
     def adjust_volume(self, direction: str):
         """

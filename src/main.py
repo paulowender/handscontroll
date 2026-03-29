@@ -77,6 +77,9 @@ def check_prerequisites():
 from src.domain.gestures.click_drag import ClickDragGesture
 from src.domain.gestures.right_click import RightClickGesture
 from src.domain.gestures.scroll_gesture import ScrollGesture
+from src.domain.gestures.show_desktop import ShowDesktopGesture
+from src.domain.gestures.switch_window import SwitchWindowGesture
+from src.domain.gestures.close_window import CloseWindowGesture
 
 def create_engine(config: AppConfig) -> GestureEngine:
     """
@@ -94,6 +97,9 @@ def create_engine(config: AppConfig) -> GestureEngine:
     engine.register_gesture(PinchZoomGesture(config.gesture))
     engine.register_gesture(VolumeRotateGesture(config.gesture))
     engine.register_gesture(AirTapGesture(config.gesture))
+    engine.register_gesture(ShowDesktopGesture(config.gesture))
+    engine.register_gesture(SwitchWindowGesture(config.gesture))
+    engine.register_gesture(CloseWindowGesture(config.gesture))
 
     return engine
 
