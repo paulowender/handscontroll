@@ -60,8 +60,8 @@ class ScrollGesture(BaseGesture):
                 active_offset = offset - deadzone if offset > 0 else offset + deadzone
                 
                 # A velocidade é proporcional ao deslocamento ativo. 
-                # (100.0 é um fator empírico de conversão offset->ticks por frame)
-                speed = active_offset * 100.0
+                # (15.0 é um fator empírico testado de conversão offset->ticks por frame)
+                speed = active_offset * 15.0
                 
                 self._scroll_accumulator += speed
                 scroll_amount = int(self._scroll_accumulator)
