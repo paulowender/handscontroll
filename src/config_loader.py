@@ -10,6 +10,9 @@ import os
 import yaml
 from pathlib import Path
 
+# Permite que yaml.safe_load leia tuplas geradas por conversões antigas
+yaml.SafeLoader.add_constructor('tag:yaml.org,2002:python/tuple', lambda loader, node: tuple(loader.construct_sequence(node)))
+
 from src.config import (
     AppConfig,
     CameraConfig,
@@ -26,7 +29,14 @@ CONFIG_YAML_PATH = PROJECT_ROOT / "config.yaml"
 
 def _dataclass_to_dict(obj) -> dict:
     """Converte dataclass para dicionario filtrando campos privados/injetados."""
-    return {k: v for k, v in obj.__dict__.items() if not k.startswith('_')}
+    d = {}
+    for k, v in obj.__dict__.items():
+        if not k.startswith('_'):
+            if isinstance(v, tuple):
+                d[k] = list(v)
+            else:
+                d[k] = v
+    return d
 
 def export_default_config(path: Path):
     """Gera o arquivo config.yaml baseado nos valores padrão do código."""
