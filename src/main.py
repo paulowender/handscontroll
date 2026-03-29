@@ -123,12 +123,15 @@ def main():
     engine = create_engine(config)
     overlay = DebugOverlay(config.overlay)
 
-    # ── Handler de sinal para encerramento gracioso ──
     def signal_handler(sig, frame):
         logger.info("\nSinal de interrupção recebido. Encerrando...")
-        engine.shutdown()
-        cv2.destroyAllWindows()
-        sys.exit(0)
+        nonlocal running
+        running = False
+        try:
+            if tray:
+                tray.stop()
+        except NameError:
+            pass
 
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
@@ -145,8 +148,10 @@ def main():
     running = True
 
     def camera_loop():
-        # A janela OpenCV deve ser criada e manipulada na mesma thread
+        # A janela OpenCV deve ser criada, manipulada e destruída na mesma thread (Camera Loop)!
         nonlocal is_paused, running
+        was_showing = False
+
         try:
             while running:
                 if is_paused:
@@ -185,24 +190,31 @@ def main():
                             active_gesture=engine.active_gesture_name,
                             extra_info=None,
                         )
-                    # Garantir que a janela é livremente redimensionável (evita travar em 4K)
-                    cv2.namedWindow(config.window_title, cv2.WINDOW_NORMAL)
-                    if not hasattr(camera_loop, "_first_frame"):
+                    
+                    if not was_showing:
+                        # Criar janela (só rola na primeira vez ou quando reaberta)
+                        cv2.namedWindow(config.window_title, cv2.WINDOW_NORMAL)
                         cv2.resizeWindow(config.window_title, 800, 600)
-                        camera_loop._first_frame = False
+                        was_showing = True
+
                     cv2.imshow(config.window_title, overlay_frame)
                     key = cv2.waitKey(1) & 0xFF
                     if key == ord("q") or key == 27:
                         # Em vez de quebrar bruto, sinalizamos parada
                         running = False
-                        if tray:
-                            tray.stop()
+                        try:
+                            if tray: tray.stop()
+                        except NameError:
+                            pass
                         break
                     elif key == ord("d"):
                         overlay.toggle()
                 else:
-                    # Sem janela, roda no talo invisível (sem waitKey bloqueante)
-                    pass
+                    if was_showing:
+                        cv2.destroyAllWindows()
+                        was_showing = False
+                    # Sem janela, não podemos dar waitKey (dar waitKey sem janela vaza memoria no backend às vezes)
+                    # O loop roda empurrado pela captura síncrona do camera.read()
 
         except Exception as e:
             logger.error(f"Erro no loop da câmera: {e}", exc_info=True)
@@ -222,8 +234,6 @@ def main():
 
     def on_toggle_camera():
         config.show_window = not config.show_window
-        if not config.show_window:
-            cv2.destroyAllWindows()
 
     def on_pause():
         nonlocal is_paused
