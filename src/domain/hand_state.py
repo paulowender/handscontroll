@@ -190,6 +190,17 @@ class HandState:
         return sum(self.fingers_extended) <= 1
 
     @property
+    def is_fist(self) -> bool:
+        """Alias para is_closed."""
+        return self.is_closed
+
+    @property
+    def is_peace(self) -> bool:
+        """Sinal da paz (V): Apenas indicador e médio estendidos."""
+        ext = self.fingers_extended
+        return ext[1] and ext[2] and not ext[0] and not ext[3] and not ext[4]
+
+    @property
     def num_fingers_extended(self) -> int:
         """Número de dedos estendidos."""
         return sum(self.fingers_extended)
