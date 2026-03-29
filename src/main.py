@@ -185,6 +185,11 @@ def main():
                             active_gesture=engine.active_gesture_name,
                             extra_info=None,
                         )
+                    # Garantir que a janela é livremente redimensionável (evita travar em 4K)
+                    cv2.namedWindow(config.window_title, cv2.WINDOW_NORMAL)
+                    if not hasattr(camera_loop, "_first_frame"):
+                        cv2.resizeWindow(config.window_title, 800, 600)
+                        camera_loop._first_frame = False
                     cv2.imshow(config.window_title, overlay_frame)
                     key = cv2.waitKey(1) & 0xFF
                     if key == ord("q") or key == 27:
