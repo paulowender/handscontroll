@@ -2,15 +2,21 @@
 
 Sistema de controle gestual para desktop que utiliza visão computacional para interagir com o sistema operacional via movimentos das mãos, capturados pela webcam em tempo real.
 
-## 🎯 Funcionalidades
+## 🎯 Gestos Disponíveis e Funcionalidades
 
-| Gesto | Ação | Detalhes |
+O HandsControll foi construído focado na estabilidade. Em vez de comandos fixos em tela, usamos cálculo espacial da mão (Scale-Invariant) para prever a sua intenção sob qualquer perspectiva.
+
+| Gesto | Ação | Detalhes de Uso |
 |:------|:-----|:---------|
-| 🖐️ **Mão aberta** | Mover cursor | A ponta do indicador controla o cursor |
-| ✊ **Fechar mão** | Click / Arrastar | Fecha = mouseDown, abre = mouseUp |
-| 🤏 **Pinça** | Zoom (Scroll) | Polegar + indicador juntos = scroll |
-| 🔄 **Rotação** | Volume | Girar polegar-indicador = volume ↑↓ |
-| 👆 **Air Tap** | Play/Pause | Empurrar indicador para frente |
+| 🖐️ **Mão Aberta** | Mover Cursor | O cursor rastreia o centro da sua palma (garantindo 100% de firmeza durante cliques). |
+| 🤏 **Pinça Rápida (Polegar+Indicador)** | Clique / Duplo Clique | "Tap" rápido com a pinça emite um clique; fazer dois seguidos emite duplo clique. |
+| 🤏 **Pinça Segurada (Polegar+Indicador)** | Drag & Drop (Arrastar) | Feche a pinça e segure para prender a janela/ícone, arraste até onde quiser e solte. |
+| 🖖 **Pinça Média (Polegar+Dedo Médio)** | Clique com Botão Direito | "Tap" juntando o polegar e o dedo do meio. (Ações contextuais do Windows/Linux). |
+| ✌️ **Gesto da Paz (Indicador+Médio)** | Scroll "Joystick" | Levante apenas 2 dedos. Abaixe levemente a mão solta no ar para a tela rolar para baixo infinitamente; suba para descer. Soltar dedos cancela o scroll. |
+| 👐 **Duas Mãos Abertas** | Zoom (In/Out) | Coloque ambas as mãos em tela. Afaste-as fisicamente para afastar a tela (-), aproxime-as para aproximar a tela (+). |
+| ✊ **Mão Fechada (Punho)** | "Botão de Pânico" / Pausa | Fechar o punho inteiro desativa o rastreamento, permitindo que você reposicione o braço sem mexer o cursor no computador. |
+| 🔄 **Rotação de Mão** | Controle de Volume | Gire o punho no eixo (como num dial de som) para aumentar/diminuir o volume master do SO. |
+| 👆 **Air Tap** | Play / Pause Mídia | Mova o dedo indicador subitamente "pra frente" do seu rosto (Z-axis da webcam). |
 
 ## 🛠️ Stack Tecnológica
 
